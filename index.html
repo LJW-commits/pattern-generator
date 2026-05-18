@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>45도 회전 패턴 생성기</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #f5f5f5;
+      color: #222;
+    }
+
+    .wrap {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+    }
+
+    .desc {
+      margin: 0 0 20px;
+      color: #555;
+      line-height: 1.5;
+    }
+
+    .panel {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .controls,
+    .previewBox {
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 14px;
+      padding: 18px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.06);
+    }
+
+    label {
+      display: block;
+      margin: 14px 0 6px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    input[type="file"],
+    input[type="number"],
+    select {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 14px;
+      background: #fff;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px 14px;
+      border: 0;
+      border-radius: 10px;
+      background: #222;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #444;
+    }
+
+    .subBtn {
+      background: #666;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      max-width: 720px;
+      height: auto;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid #eee;
+    }
+
+    .note {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #666;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 860px) {
+      .panel {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>45도 회전 패턴 생성기</h1>
+    <p class="desc">
+      사진 1장을 업로드하면 원본 이미지를 그대로 사용해 45도 회전한 뒤, 흰 배경 위에 반복 패턴으로 배치합니다.
+      결과 비율은 기본 3:4입니다.
+    </p>
+
+    <div class="panel">
+      <div class="controls">
+        <label>원본 이미지 업로드</label>
+        <input id="fileInput" type="file" accept="image/*" />
+
+        <div class="row">
+          <div>
+            <label>결과 가로(px)</label>
+            <input id="canvasW" type="number" value="1080" min="300" step="10" />
+          </div>
+          <div>
+            <label>결과 세로(px)</label>
+            <input id="canvasH" type="number" value="1440" min="300" step="10" />
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>회전 각도</label>
+            <input id="angle" type="number" value="45" step="1" />
+          </div>
+          <div>
+            <label>패턴 간격(px)</label>
+            <input id="gap" type="number" value="0" step="1" />
+          </div>
+        </div>
+
+        <label>타일 크기(px)</label>
+        <input id="tileSize" type="number" value="360" min="50" step="10" />
+
+        <label>패턴 배치 방식</label>
+        <select id="mode">
+          <option value="seamless">빈틈없는 45도 격자 패턴</option>
+          <option value="diamond">넓은 다이아몬드 격자</option>
+          <option value="straight">단순 반복 격자</option>
+        </select>
+
+        <button id="generateBtn">패턴 생성</button>
+        <button id="downloadBtn" class="subBtn">PNG 다운로드</button>
+
+        <p class="note">
+          3mm 간격을 픽셀로 환산하려면 인쇄 기준 300dpi에서 약 35px 정도입니다.
+          화면용으로는 0~20px 사이가 자연스럽습니다.
+        </p>
+      </div>
+
+      <div class="previewBox">
+        <canvas id="canvas" width="1080" height="1440"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('fileInput');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const canvasW = document.getElementById('canvasW');
+    const canvasH = document.getElementById('canvasH');
+    const angleInput = document.getElementById('angle');
+    const gapInput = document.getElementById('gap');
+    const tileSizeInput = document.getElementById('tileSize');
+    const modeInput = document.getElementById('mode');
+    const generateBtn = document.getElementById('generateBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    let sourceImage = null;
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          sourceImage = img;
+          generatePattern();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    generateBtn.addEventListener('click', generatePattern);
+
+    downloadBtn.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'pattern_result.png';
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    });
+
+    function generatePattern() {
+      const w = Number(canvasW.value);
+      const h = Number(canvasH.value);
+      const angle = Number(angleInput.value) * Math.PI / 180;
+      const gap = Number(gapInput.value);
+      const tileSize = Number(tileSizeInput.value);
+      const mode = modeInput.value;
+
+      canvas.width = w;
+      canvas.height = h;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+
+      if (!sourceImage) {
+        drawPlaceholder(w, h);
+        return;
+      }
+
+      if (mode === 'seamless') {
+        drawSeamlessPattern(w, h, tileSize, gap, angle);
+      } else if (mode === 'diamond') {
+        drawDiamondPattern(w, h, tileSize, gap, angle);
+      } else {
+        drawStraightPattern(w, h, tileSize, gap, angle);
+      }
+    }
+
+    function drawPlaceholder(w, h) {
+      ctx.fillStyle = '#999';
+      ctx.font = '32px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText('이미지를 업로드해주세요', w / 2, h / 2);
+    }
+
+    function drawImageCover(img, x, y, size) {
+      const iw = img.width;
+      const ih = img.height;
+      const scale = Math.max(size / iw, size / ih);
+      const sw = size / scale;
+      const sh = size / scale;
+      const sx = (iw - sw) / 2;
+      const sy = (ih - sh) / 2;
+      ctx.drawImage(img, sx, sy, sw, sh, x, y, size, size);
+    }
+
+    function drawRotatedTile(cx, cy, size, angle) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(angle);
+      drawImageCover(sourceImage, -size / 2, -size / 2, size);
+      ctx.restore();
+    }
+
+    function drawSeamlessPattern(w, h, tileSize, gap, angle) {
+      // 핵심:
+      // 개별 이미지를 45도 회전한 뒤 사각 격자로 놓으면 큰 빈칸이 생깁니다.
+      // 그래서 중심점을 45도 회전된 좌표계 기준으로 배치해야 빈틈없는 격자가 됩니다.
+      const base = tileSize + gap;
+      const dx = Math.cos(angle) * base;
+      const dy = Math.sin(angle) * base;
+
+      // 회전된 사각형 격자의 두 축 벡터
+      const vx1 = { x: dx, y: dy };
+      const vx2 = { x: -dy, y: dx };
+
+      const range = Math.ceil((Math.max(w, h) / base) * 2) + 8;
+      const centerX = w / 2;
+      const centerY = h / 2;
+
+      for (let i = -range; i <= range; i++) {
+        for (let j = -range; j <= range; j++) {
+          const x = centerX + i * vx1.x + j * vx2.x;
+          const y = centerY + i * vx1.y + j * vx2.y;
+
+          if (x > -tileSize && x < w + tileSize && y > -tileSize && y < h + tileSize) {
+            drawRotatedTile(x, y, tileSize, angle);
+          }
+        }
+      }
+    }
+
+    function drawDiamondPattern(w, h, tileSize, gap, angle) {
+      const step = tileSize * 0.72 + gap;
+      const xCount = Math.ceil(w / step) + 6;
+      const yCount = Math.ceil(h / step) + 6;
+
+      for (let row = -3; row < yCount; row++) {
+        for (let col = -3; col < xCount; col++) {
+          const offsetX = row % 2 === 0 ? 0 : step / 2;
+          const x = col * step + offsetX;
+          const y = row * step;
+          drawRotatedTile(x, y, tileSize, angle);
+        }
+      }
+    }
+
+    function drawStraightPattern(w, h, tileSize, gap, angle) {
+      const diagonal = tileSize * Math.SQRT2;
+      const step = diagonal + gap;
+      const xCount = Math.ceil(w / step) + 4;
+      const yCount = Math.ceil(h / step) + 4;
+
+      for (let row = -2; row < yCount; row++) {
+        for (let col = -2; col < xCount; col++) {
+          const x = col * step;
+          const y = row * step;
+          drawRotatedTile(x, y, tileSize, angle);
+        }
+      }
+    }
+
+    generatePattern();
+  </script>
+</body>
+</html>
